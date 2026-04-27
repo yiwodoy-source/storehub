@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  employee
+}
+
+enum RequestStatus {
+  Pending
+  Approved
+  Issued
+  Rejected
+  Cancelled
+}
+
+enum TransactionType {
+  IN
+  OUT
+}
+
+model User {
+  id           String    @id @default(cuid())
+  empId        String    @unique @map("emp_id")
+  name         String
+  department   String
+  role         Role      @default(employee)
+  passwordHash String    @map("password_hash")
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  requests         Request[]     @relation("RequestedBy")
+  issuedRequests   Request[]     @relation("IssuedBy")
+  transactions     Transaction[]
+  sessions         Session[]
+
+  @@map("users")
+}
+
+model Item {
+  id          String    @id @default(cuid())
+  name        String
+  category    String
+  unit        String
+  stock       Int       @default(0)
+  reservedQty Int       @default(0) @map("reserved_qty")
+  minStock    Int       @default(10) @map("min_stock")
+  version     Int       @default(1)
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  requests     Request[]
+  transactions Transaction[]
+
+  @@index([deletedAt])
+  @@index([category])
+  @@map("items")
+}
+
+model Request {
+  id         String        @id @default(cuid())
+  userId     String        @map("user_id")
+  itemId     String        @map("item_id")
+  qty        Int
+  status     RequestStatus @default(Pending)
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+  issuedAt   DateTime?     @map("issued_at")
+  issuedById String?       @map("issued_by_id")
+
+  user     User  @relation("RequestedBy", fields: [userId], references: [id])
+  item     Item  @relation(fields: [itemId], references: [id])
+  issuedBy User? @relation("IssuedBy", fields: [issuedById], references: [id])
+
+  @@index([status])
+  @@index([userId])
+  @@index([itemId])
+  @@map("requests")
+}
+
+model Transaction {
+  id        String          @id @default(cuid())
+  itemId    String          @map("item_id")
+  userId    String?         @map("user_id")
+  type      TransactionType
+  qty       Int
+  reference String?
+  date      DateTime        @default(now())
+
+  item Item  @relation(fields: [itemId], references: [id])
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([itemId])
+  @@index([date])
+  @@index([type])
+  @@map("transactions")
+}
+
+model Session {
+  id               String   @id @default(cuid())
+  userId           String   @map("user_id")
+  refreshTokenHash String   @map("refresh_token_hash")
+  expiresAt        DateTime @map("expires_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model FeatureFlag {
+  key       String   @id
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("feature_flags")
+}
